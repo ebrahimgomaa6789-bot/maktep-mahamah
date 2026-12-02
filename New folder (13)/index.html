@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maktep - محرر المستندات القانونية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <section id="auth-gate" class="auth-gate">
+    <form id="auth-form" class="auth-card">
+      <div class="auth-icon">⚖️</div>
+      <h1>دخول حساب المكتب</h1>
+      <p>سجّل بحساب Supabase المرتبط بمكتبك النشط.</p>
+      <label>البريد الإلكتروني<input id="auth-email" type="email" autocomplete="username" required></label>
+      <label>كلمة مرور الحساب<input id="auth-password" type="password" autocomplete="current-password" required></label>
+      <p id="auth-error" class="auth-message hidden" role="alert"></p>
+      <button id="auth-submit" class="btn btn-gold" type="submit">متابعة</button>
+    </form>
+  </section>
+  <section id="office-gate" class="auth-gate hidden">
+    <form id="office-form" class="auth-card">
+      <div class="auth-icon">🔐</div>
+      <h1>دخول المكتب النشط</h1>
+      <p id="office-gate-description">أدخل اسم المستخدم والرقم السري الخاصين بالمكتب.</p>
+      <label>حساب المكتب<input id="office-username" autocomplete="username" required></label>
+      <label>الرقم السري<input id="office-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
+      <label id="office-pin-confirm-label" class="hidden">تأكيد الرقم السري<input id="office-pin-confirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+      <p id="office-error" class="auth-message hidden" role="alert"></p>
+      <button id="office-submit" class="btn btn-gold" type="submit">دخول المكتب</button>
+      <button id="office-back" class="btn btn-outline" type="button">رجوع</button>
+    </form>
+  </section>
+
+  <!-- الشريط العلوي وشريط الوصول السريع -->
+  <header id="app-topbar" class="topbar hidden">
+    <div class="topbar-right">
+      <div class="brand-logo" onclick="navigateTo('home')">
+        <div class="brand-icon"><i class="fa-solid fa-scale-balanced"></i></div>
+        <div class="brand-text">
+          <h1>Maktep</h1>
+          <span>نظام المستندات القانونية</span>
+        </div>
+      </div>
+
+      <!-- شريط الأدوات السريع (Quick Access Toolbar) -->
+      <div class="quick-access-bar" title="شريط الأدوات السريع">
+        <button onclick="saveCurrentDocument(true)" title="حفظ سريع (Ctrl+S)"><i class="fa-solid fa-floppy-disk"></i></button>
+        <button onclick="execCmd('undo')" title="تراجع"><i class="fa-solid fa-rotate-right"></i></button>
+        <button onclick="execCmd('redo')" title="إعادة التقدم"><i class="fa-solid fa-rotate-left"></i></button>
+        <button onclick="downloadMaktepFile()" title="تنزيل ملف maktep"><i class="fa-solid fa-file-arrow-down"></i></button>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <input type="text" id="activeDocTitle" class="doc-title-input" value="مستند قانوني.maktep" onchange="renameCurrentDoc(this.value)" title="اسم ملف maktep">
+      <select id="activeDocClient" onchange="assignCurrentDocumentClient(this.value)" title="ربط المستند بموكل"><option value="">بدون موكل</option></select>
+    </div>
+
+    <div class="topbar-left">
+      <div class="save-badge" id="saveStatusBadge">
+        <i class="fa-solid fa-cloud-check"></i>
+        <span>تم الحفظ تلقائياً</span>
+      </div>
+
+      <button class="icon-btn" onclick="toggleTheme()" title="تبديل المظهر الفاتح/الداكن">
+        <i class="fa-solid fa-moon" id="themeIcon"></i>
+      </button>
+
+      <div class="user-profile"><span id="active-office-name">المكتب النشط</span><button class="btn btn-sm btn-outline" onclick="signOutDocumentOffice()">خروج</button></div>
+    </div>
+  </header>
+
+  <!-- حاوية التطبيق الرئيسية -->
+  <div id="document-app" class="app-container hidden">
+
+    <!-- القائمة الجانبية اليمنى -->
+    <aside class="sidebar">
+      <nav class="nav-list">
+        <button class="nav-item" data-view="home" onclick="navigateTo('home')">
+          <i class="fa-solid fa-house"></i>
+          <span>الرئيسية</span>
+        </button>
+        <button class="nav-item active" data-view="editor" onclick="navigateTo('editor')">
+          <i class="fa-solid fa-file-pen"></i>
+          <span>محرر المستندات</span>
+        </button>
+        <button class="nav-item" data-view="documents" onclick="navigateTo('documents')">
+          <i class="fa-solid fa-folder-open"></i>
+          <span>المستندات السابقة</span>
+        </button>
+        <button class="nav-item" data-view="templates" onclick="navigateTo('templates')">
+          <i class="fa-solid fa-layer-group"></i>
+          <span>القوالب الجاهزة</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-quote">
+          <i class="fa-solid fa-gavel"></i>
+          <p>"الأفكار العظيمة تبدأ بكلمة واحدة"</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- منطقة المحتوى -->
+    <main class="main-content">
+
+      <!-- 1. شاشة البداية (Dashboard) -->
+      <section id="view-home" class="view-section">
+        <div class="hero-banner">
+          <div class="hero-info">
+            <span class="hero-tag">متوافق مع نظام مكتب المحاماة</span>
+            <h2>مرحباً بك في Maktep</h2>
+            <p>محرر مستقل لصياغة المذكرات القانونية والعقود والتقارير، مع حفظ ملفاتك بصيغة ‎.maktep‎ وربطها بمكتبك.</p>
+            <div class="hero-actions">
+              <button class="btn btn-gold" onclick="createNewDocument()">
+                <i class="fa-solid fa-plus"></i> إنشاء مستند جديد
+              </button>
+              <button class="btn btn-outline-light" onclick="navigateTo('editor')">
+                <i class="fa-solid fa-pen-to-square"></i> العودة للمحرر
+              </button>
+            </div>
+          </div>
+          <div class="hero-graphic">
+            <div class="doc-mockup">
+              <div class="mockup-header"><span>M</span> Maktep</div>
+              <div class="mockup-line w-80"></div>
+              <div class="mockup-line w-100"></div>
+              <div class="mockup-line w-60"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="recent-section">
+          <div class="section-header">
+            <h3><i class="fa-solid fa-clock-rotate-left"></i> المستندات السابقة</h3>
+            <button class="link-btn" onclick="navigateTo('documents')">إدارة جميع المستندات <i class="fa-solid fa-arrow-left"></i></button>
+          </div>
+          <div class="recent-list" id="homeRecentList"></div>
+        </div>
+      </section>
+
+      <!-- 2. شاشة محرر المستندات المتكامل (الواجهة الرئيسية للمشروع) -->
+      <section id="view-editor" class="view-section active">
+
+        <!-- شريط التبويبات الثمانية (Ribbon Tabs) -->
+        <div class="ribbon-container">
+          <div class="ribbon-tabs" role="tablist">
+            <button class="r-tab" onclick="switchRibbonTab('tab-file', this)">ملف</button>
+            <button class="r-tab active" onclick="switchRibbonTab('tab-home', this)">الرئيسية</button>
+            <button class="r-tab" onclick="switchRibbonTab('tab-insert', this)">إدراج</button>
+            <button class="r-tab" onclick="switchRibbonTab('tab-design', this)">تصميم</button>
+            <button class="r-tab" onclick="switchRibbonTab('tab-layout', this)">تخطيط</button>
+            <button class="r-tab" onclick="switchRibbonTab('tab-references', this)">مراجع</button>
+            <button class="r-tab" onclick="switchRibbonTab('tab-review', this)">مراجعة</button>
+            <button class="r-tab" onclick="switchRibbonTab('tab-view', this)">عرض</button>
+          </div>
+
+          <!-- 1. تبويب ملف (File) -->
+          <div class="ribbon-panel" id="tab-file">
+            <button class="tool-btn-labeled" onclick="createNewDocument()">
+              <i class="fa-solid fa-file-circle-plus"></i><span>مستند جديد</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="navigateTo('documents')">
+              <i class="fa-solid fa-folder-open"></i><span>فتح مستند</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="saveCurrentDocument(true)">
+              <i class="fa-solid fa-floppy-disk"></i><span>حفظ المستند</span>
+            </button>
+            <div class="tool-divider"></div>
+            <button class="tool-btn-labeled btn-accent-soft" onclick="downloadMaktepFile()">
+              <i class="fa-solid fa-file-arrow-down"></i><span>تنزيل ملف ‎.maktep‎</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="printOrPdf()">
+              <i class="fa-solid fa-print"></i><span>طباعة</span>
+            </button>
+          </div>
+
+          <!-- 2. تبويب الرئيسية (Home) -->
+          <div class="ribbon-panel active" id="tab-home">
+            <!-- الحافظة والتراجع -->
+            <div class="tool-group">
+              <button class="tool-btn" onclick="execCmd('undo')" title="تراجع"><i class="fa-solid fa-rotate-right"></i></button>
+              <button class="tool-btn" onclick="execCmd('redo')" title="إعادة التقدم"><i class="fa-solid fa-rotate-left"></i></button>
+              <button class="tool-btn" onclick="clipboardAction('copy')" title="نسخ"><i class="fa-regular fa-copy"></i></button>
+              <button class="tool-btn" onclick="clipboardAction('cut')" title="قص"><i class="fa-solid fa-scissors"></i></button>
+              <button class="tool-btn" onclick="clipboardAction('paste')" title="لصق"><i class="fa-regular fa-paste"></i></button>
+            </div>
+            <div class="tool-divider"></div>
+
+            <!-- الخط والحجم -->
+            <div class="tool-group">
+              <select class="tool-select" onchange="execCmd('fontName', this.value)" title="نوع الخط">
+                <option value="Cairo">Cairo (عربي حديث)</option>
+                <option value="Amiri">Amiri (خط النسخ القانوني)</option>
+                <option value="Tajawal">Tajawal</option>
+                <option value="Arial">Arial</option>
+                <option value="Times New Roman">Times New Roman</option>
+              </select>
+              <select class="tool-select" onchange="execCmd('fontSize', this.value)" title="حجم الخط">
+                <option value="2">12</option>
+                <option value="3">14</option>
+                <option value="4" selected>16</option>
+                <option value="5">20</option>
+                <option value="6">24</option>
+                <option value="7">32</option>
+              </select>
+            </div>
+            <div class="tool-divider"></div>
+
+            <!-- التنسيق والألوان والتمييز -->
+            <div class="tool-group">
+              <button class="tool-btn" onclick="execCmd('bold')" title="عريض (Bold)"><b>B</b></button>
+              <button class="tool-btn" onclick="execCmd('italic')" title="مائل (Italic)"><i>I</i></button>
+              <button class="tool-btn" onclick="execCmd('underline')" title="تحته خط (Underline)"><u>U</u></button>
+              <label class="color-picker-btn" title="لون الخط">
+                <i class="fa-solid fa-font"></i>
+                <input type="color" value="#0a192f" onchange="execCmd('foreColor', this.value)">
+              </label>
+              <label class="color-picker-btn" title="تمييز النص (Highlight)">
+                <i class="fa-solid fa-highlighter"></i>
+                <input type="color" value="#fef08a" onchange="execCmd('hiliteColor', this.value)">
+              </label>
+            </div>
+            <div class="tool-divider"></div>
+
+            <!-- المحاذاة واتجاه النص RTL/LTR -->
+            <div class="tool-group">
+              <button class="tool-btn" onclick="execCmd('justifyRight')" title="محاذاة لليمين"><i class="fa-solid fa-align-right"></i></button>
+              <button class="tool-btn" onclick="execCmd('justifyCenter')" title="توسيط"><i class="fa-solid fa-align-center"></i></button>
+              <button class="tool-btn" onclick="execCmd('justifyLeft')" title="محاذاة لليسار"><i class="fa-solid fa-align-left"></i></button>
+              <button class="tool-btn" onclick="execCmd('justifyFull')" title="ضبط النص"><i class="fa-solid fa-align-justify"></i></button>
+              <button class="tool-btn" onclick="setTextDirection('rtl')" title="اتجاه عربي (RTL)"><i class="fa-solid fa-paragraph"></i><small>RTL</small></button>
+              <button class="tool-btn" onclick="setTextDirection('ltr')" title="اتجاه إنجليزي (LTR)"><small>LTR</small><i class="fa-solid fa-paragraph"></i></button>
+            </div>
+            <div class="tool-divider"></div>
+
+            <!-- القوائم وتباعد الأسطر -->
+            <div class="tool-group">
+              <button class="tool-btn" onclick="execCmd('insertUnorderedList')" title="قائمة نقطية"><i class="fa-solid fa-list-ul"></i></button>
+              <button class="tool-btn" onclick="execCmd('insertOrderedList')" title="قائمة رقمية"><i class="fa-solid fa-list-ol"></i></button>
+              <select class="tool-select" onchange="setLineSpacing(this.value)" title="تباعد الأسطر">
+                <option value="1.4">تباعد 1.0</option>
+                <option value="1.8" selected>تباعد 1.5</option>
+                <option value="2.2">تباعد 2.0</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 3. تبويب إدراج (Insert) -->
+          <div class="ribbon-panel" id="tab-insert">
+            <button class="tool-btn-labeled" onclick="addNewPage()">
+              <i class="fa-solid fa-file-circle-plus"></i><span>صفحة جديدة</span>
+            </button>
+            <label class="tool-btn-labeled">
+              <i class="fa-regular fa-image"></i><span>إدراج صورة</span>
+              <input type="file" accept="image/*" hidden onchange="insertImageFile(event)">
+            </label>
+            <button class="tool-btn-labeled" onclick="insertCustomTable()">
+              <i class="fa-solid fa-table"></i><span>إدراج جدول</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="modifyTable('addRow')" title="إضافة صف للجدول المحدد">
+              <i class="fa-solid fa-plus"></i><span>صف</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="modifyTable('addCol')" title="إضافة عمود للجدول المحدد">
+              <i class="fa-solid fa-plus"></i><span>عمود</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="insertHyperlink()">
+              <i class="fa-solid fa-link"></i><span>إدراج رابط</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="insertShape()">
+              <i class="fa-solid fa-shapes"></i><span>إدراج شكل</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="toggleHeadersFooters(true)">
+              <i class="fa-solid fa-heading"></i><span>رأس وتذييل الصفحة</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="insertPageNumbers()">
+              <i class="fa-solid fa-hashtag"></i><span>أرقام الصفحات</span>
+            </button>
+          </div>
+
+          <!-- 4. تبويب تصميم (Design) -->
+          <div class="ribbon-panel" id="tab-design">
+            <button class="tool-btn-labeled" onclick="navigateTo('templates')">
+              <i class="fa-solid fa-swatchbook"></i><span>القوالب الجاهزة</span>
+            </button>
+            <div class="tool-divider"></div>
+            <label class="tool-btn-labeled">
+              <i class="fa-solid fa-fill-drip"></i><span>لون خلفية الصفحة</span>
+              <input type="color" value="#ffffff" onchange="setPageBackground(this.value)">
+            </label>
+            <select class="tool-select" onchange="setPageBorder(this.value)">
+              <option value="none">حدود الصفحة: بدون</option>
+              <option value="solid">حدود مفردة أنيقة</option>
+              <option value="double">حدود مزدوجة (شهادة / عقد)</option>
+              <option value="gold">إطار ذهبي رسمي</option>
+            </select>
+            <button class="tool-btn-labeled" onclick="applyLegalTheme()">
+              <i class="fa-solid fa-wand-magic-sparkles"></i><span>تنسيق قانوني متكامل</span>
+            </button>
+          </div>
+
+          <!-- 5. تبويب تخطيط (Layout) -->
+          <div class="ribbon-panel" id="tab-layout">
+            <select class="tool-select" onchange="setPageMargins(this.value)">
+              <option value="25mm">الهوامش: عادية (2.5 سم)</option>
+              <option value="12mm">الهوامش: ضيقة (1.2 سم)</option>
+              <option value="35mm">الهوامش: عريضة (3.5 سم)</option>
+            </select>
+            <select class="tool-select" onchange="setPageOrientation(this.value)">
+              <option value="portrait">الاتجاه: طولي (Portrait)</option>
+              <option value="landscape">الاتجاه: عرضي (Landscape)</option>
+            </select>
+            <select class="tool-select" onchange="setPaperSize(this.value)">
+              <option value="A4">حجم الورق: A4</option>
+              <option value="Letter">حجم الورق: Letter</option>
+            </select>
+            <select class="tool-select" onchange="setTextColumns(this.value)">
+              <option value="1">الأعمدة: عمود واحد</option>
+              <option value="2">الأعمدة: عمودان</option>
+              <option value="3">الأعمدة: ثلاثة أعمدة</option>
+            </select>
+          </div>
+
+          <!-- 6. تبويب مراجع (References) -->
+          <div class="ribbon-panel" id="tab-references">
+            <button class="tool-btn-labeled" onclick="generateTableOfContents()">
+              <i class="fa-solid fa-list-check"></i><span>إنشاء جدول محتويات</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="insertFootnote()">
+              <i class="fa-solid fa-quote-right"></i><span>إدراج حاشية سفلية</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="insertLegalCitation()">
+              <i class="fa-solid fa-book-bookmark"></i><span>إدراج مادة قانونية</span>
+            </button>
+          </div>
+
+          <!-- 7. تبويب مراجعة (Review) -->
+          <div class="ribbon-panel" id="tab-review">
+            <button class="tool-btn-labeled" onclick="toggleSpellcheck()">
+              <i class="fa-solid fa-spell-check"></i><span>التدقيق الإملائي (مفعّل)</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="addComment()">
+              <i class="fa-regular fa-comment-dots"></i><span>إضافة تعليق</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="toggleTrackChanges(this)">
+              <i class="fa-solid fa-code-compare"></i><span>متابعة التعديلات: إيقاف</span>
+            </button>
+          </div>
+
+          <!-- 8. تبويب عرض (View) -->
+          <div class="ribbon-panel" id="tab-view">
+            <button class="tool-btn-labeled" onclick="toggleRuler()">
+              <i class="fa-solid fa-ruler-horizontal"></i><span>إظهار / إخفاء المسطرة</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="changeZoom(10)">
+              <i class="fa-solid fa-magnifying-glass-plus"></i><span>تكبير</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="changeZoom(-10)">
+              <i class="fa-solid fa-magnifying-glass-minus"></i><span>تصغير</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="resetZoom()">
+              <i class="fa-solid fa-expand"></i><span>حجم 100%</span>
+            </button>
+            <button class="tool-btn-labeled" onclick="toggleFocusMode()">
+              <i class="fa-solid fa-eye"></i><span>وضع القراءة المركزة</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- المسطرة الأفقية (Ruler) -->
+        <div class="ruler-container" id="editorRuler">
+          <div class="ruler-track">
+            <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span>
+          </div>
+        </div>
+
+        <!-- مساحة العمل وصفحات A4 المتتابعة ولوحة التعليقات -->
+        <div class="editor-body-wrapper">
+          <div class="workspace-area" id="workspaceArea">
+            <div class="pages-stack" id="pagesStack">
+              <!-- الصفحة الأولى -->
+              <div class="a4-page" data-page="1">
+                <div class="page-header-slot" contenteditable="true">مكتب المحاماة والاستشارات القانونية</div>
+                <div class="page-content" contenteditable="true" spellcheck="true" oninput="onEditorInput()" onfocus="setActivePage(this)">
+                  <h1 style="text-align: center; color: #0a192f;">مذكرة دفاع قانونية</h1>
+                  <h3 style="text-align: center; color: #b8860b;">مقدمة إلى هيئة المحكمة الموقرة</h3>
+                  <hr style="border: 1px solid #d4af37; margin: 16px 0;">
+                  <h4 style="color: #0a192f;">أولاً: الوقائع</h4>
+                  <p>تتلخص وقائع الدعوى الماثلة في قيام المدعي بإبرام عقد اتفاق بتاريخ 15/10/2026، وقد التزم بكافة البنود التعاقدية المنصوص عليها.</p>
+                  <h4 style="color: #0a192f;">ثانياً: الدفوع القانونية</h4>
+                  <p>نلتمس من عدالة المحكمة الموقرة الحكم بالطلبات الواردة بصحيفة الدعوى تأسيساً على نصوص القانون المدني.</p>
+                </div>
+                <div class="page-footer-slot">صفحة 1</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- لوحة التعليقات الجانبية (تظهر عند إضافة تعليقات) -->
+          <aside class="comments-sidebar hidden" id="commentsSidebar">
+            <div class="comments-header">
+              <h4><i class="fa-regular fa-comments"></i> التعليقات والمراجعة</h4>
+              <button onclick="document.getElementById('commentsSidebar').classList.add('hidden')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div id="commentsList" class="comments-list"></div>
+          </aside>
+        </div>
+
+        <!-- شريط الحالة السفلي -->
+        <div class="editor-statusbar">
+          <div class="status-right">
+            <span id="pageCountDisplay">الصفحات: 1</span>
+            <span>|</span>
+            <span id="wordCountDisplay">عدد الكلمات: 58</span>
+            <span>|</span>
+            <span id="dirDisplay">الاتجاه: عربي (RTL)</span>
+          </div>
+          <div class="status-left">
+            <button onclick="addNewPage()" class="add-page-mini-btn" title="إضافة صفحة جديدة">+ صفحة</button>
+            <button onclick="changeZoom(-10)"><i class="fa-solid fa-minus"></i></button>
+            <span id="zoomLevelDisplay">100%</span>
+            <button onclick="changeZoom(10)"><i class="fa-solid fa-plus"></i></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. المستندات السابقة -->
+      <section id="view-documents" class="view-section">
+        <div class="page-header-bar">
+          <h2><i class="fa-solid fa-folder-open"></i> المستندات السابقة</h2>
+          <div class="header-controls">
+            <button class="btn btn-gold" onclick="createNewDocument()">
+              <i class="fa-solid fa-plus"></i> مستند جديد
+            </button>
+            <label class="btn btn-outline">
+              <i class="fa-solid fa-upload"></i> استيراد ملف maktep
+              <input type="file" accept=".maktep,.txt,.html" hidden onchange="importTextFile(event)">
+            </label>
+          </div>
+        </div>
+        <div class="docs-grid" id="allDocumentsGrid"></div>
+      </section>
+
+      <!-- 4. القوالب الجاهزة -->
+      <section id="view-templates" class="view-section">
+        <div class="page-header-bar">
+          <h2><i class="fa-solid fa-layer-group"></i> القوالب الجاهزة للمستندات</h2>
+          <p class="subtitle">اختر قالباً قانونياً أو إدارياً لبدء التعديل الفوري</p>
+        </div>
+        <div class="templates-grid" id="templatesGrid"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <div id="toastNotification" class="toast">تم تنفيذ العملية بنجاح</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js"></script>
+</body>
+</html>
