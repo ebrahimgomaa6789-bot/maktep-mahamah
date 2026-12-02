@@ -84,18 +84,9 @@ let activeEditableArea = null;
 let currentZoom = 100;
 let trackChangesEnabled = false;
 let footnoteCounter = 1;
-let activeOfficeId = null;
-let activeOfficeUserId = null;
-let activeOfficeName = '';
-let officePinMode = 'verify';
-let cloudSaveTimer = null;
-let supabaseClient = null;
-const SUPABASE_URL = 'https://jvzfqwtavoivuzyfdaul.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_YobWX11pE6UI1EECmUsdig_QVuqateG';
-const SHARED_DOCUMENTS_TABLE = 'maktap_documents';
-const SHARED_DOCUMENTS_BUCKET = 'law-office-documents';
+const LOCAL_DOCUMENTS_KEY = 'maktep.documents.v1';
 
-// يبدأ المحرر بعد دخول حساب Supabase ثم التحقق من بيانات المكتب النشط.
+// يفتح المحرر مباشرة ويحفظ المستندات على هذا الجهاز.
 window.addEventListener('DOMContentLoaded', initializeDocumentOffice);
 
 // التنقل بين الشاشات
@@ -172,10 +163,6 @@ function renderTemplatesGrid() {
 
 // تحميل مستند متعدد الصفحات داخل المحرر
 function openDocInEditor(id) {
-  if (activeOfficeId && currentDocId && currentDocId !== id) {
-    clearTimeout(cloudSaveTimer);
-    void saveDocumentToOfficeCloud(currentDocId);
-  }
   loadDocumentIntoEditor(id);
   navigateTo('editor');
 }
@@ -286,20 +273,7 @@ function renameCurrentDoc(newTitle) {
 
 function deleteDocument(id) {
   const doc = documents.find(item => item.id === id);
-  if (!doc || !confirm('حذف المستند من المكتب؟')) return;
-  deleteDocumentFromOffice(id);
-}
-
-async function deleteDocumentFromOffice(id) {
-  const doc = documents.find(item => item.id === id);
-  if (!doc) return;
-  if (doc.storagePath) {
-    const { error } = await supabaseClient.storage.from(SHARED_DOCUMENTS_BUCKET).remove([doc.storagePath]);
-    if (error) return showToast(`تعذر حذف الملف: ${error.message}`);
-  }
-  const { error } = await supabaseClient.from(SHARED_DOCUMENTS_TABLE)
-    .delete().eq('office_id', activeOfficeId).eq('id', id);
-  if (error) return showToast(`تعذر حذف سجل الملف: ${error.message}`);
+  if (!doc || !confirm('حذف المستند من هذا الجهاز؟')) return;
   documents = documents.filter(d => d.id !== id);
   if (currentDocId === id) {
     currentDocId = null;
@@ -311,12 +285,14 @@ async function deleteDocumentFromOffice(id) {
 }
 
 function persistDocuments() {
-  if (!activeOfficeId) return;
-  const badge = document.getElementById('saveStatusBadge');
-  if (badge) badge.querySelector('span').textContent = 'جارٍ حفظ التعديلات…';
-  clearTimeout(cloudSaveTimer);
-  const pendingId = currentDocId;
-  cloudSaveTimer = setTimeout(() => saveDocumentToOfficeCloud(pendingId), 700);
+  try {
+    localStorage.setItem(LOCAL_DOCUMENTS_KEY, JSON.stringify(documents));
+    const badge = document.getElementById('saveStatusBadge');
+    if (badge) badge.querySelector('span').textContent = 'تم الحفظ على هذا الجهاز';
+  } catch (error) {
+    console.error('تعذر حفظ المستندات على هذا الجهاز:', error);
+    showToast('تعذر الحفظ. قد تكون مساحة المتصفح ممتلئة.');
+  }
 }
 
 function normalizeMaktepTitle(value) {
@@ -652,195 +628,19 @@ function showToast(msg) {
   setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
-function showAuthError(element, message) {
-  element.textContent = message;
-  element.classList.remove('hidden');
-}
-
-async function initializeDocumentOffice() {
-  const authError = document.getElementById('auth-error');
-  if (!window.supabase?.createClient) {
-    showAuthError(authError, 'تعذر تحميل مكتبة Supabase. تحقق من الاتصال بالإنترنت.');
-    return;
-  }
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  document.getElementById('auth-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    authError.classList.add('hidden');
-    const button = document.getElementById('auth-submit');
-    button.disabled = true;
-    const { data, error } = await supabaseClient.auth.signInWithPassword({
-      email: document.getElementById('auth-email').value.trim(),
-      password: document.getElementById('auth-password').value
-    });
-    button.disabled = false;
-    if (error) {
-      showAuthError(authError, `تعذر تسجيل الدخول: ${error.message}`);
-      return;
-    }
-    await continueToOffice(data.session.user);
-  });
-  document.getElementById('office-form').addEventListener('submit', submitOfficeLogin);
-  document.getElementById('office-back').addEventListener('click', signOutDocumentOffice);
-  const { data: { session } } = await supabaseClient.auth.getSession();
-  if (session) await continueToOffice(session.user);
-}
-
-async function continueToOffice(user) {
-  const authError = document.getElementById('auth-error');
-  authError.classList.add('hidden');
-  const { data: membership, error } = await supabaseClient.from('office_members')
-    .select('office_id, role').eq('user_id', user.id).eq('status', 'active').maybeSingle();
-  if (error || !membership) {
-    await supabaseClient.auth.signOut();
-    showAuthError(authError, error ? `تعذر التحقق من المكتب: ${error.message}` : 'هذا الحساب غير مرتبط بعضوية مكتب نشطة.');
-    return;
-  }
-  if (!['owner', 'admin'].includes(membership.role)) {
-    await supabaseClient.auth.signOut();
-    showAuthError(authError, 'دخول محرر مستندات المكتب متاح لصاحب المكتب أو المدير فقط.');
-    return;
-  }
-  activeOfficeId = membership.office_id;
-  activeOfficeUserId = user.id;
-  const { data: office } = await supabaseClient.from('offices').select('name').eq('id', activeOfficeId).maybeSingle();
-  activeOfficeName = office?.name || 'المكتب النشط';
-  document.getElementById('active-office-name').textContent = activeOfficeName;
-  const { data: hasOfficeLogin, error: loginCheckError } = await supabaseClient.rpc('has_my_office_login');
-  if (loginCheckError) {
-    await supabaseClient.auth.signOut();
-    activeOfficeId = null;
-    showAuthError(authError, 'شغّل office-account-login.sql في Supabase أولاً، ثم أعد المحاولة.');
-    return;
-  }
-  officePinMode = hasOfficeLogin ? 'verify' : 'setup';
-  const confirmLabel = document.getElementById('office-pin-confirm-label');
-  confirmLabel.classList.toggle('hidden', officePinMode !== 'setup');
-  document.getElementById('office-pin-confirm').required = officePinMode === 'setup';
-  document.getElementById('office-gate-description').textContent = officePinMode === 'setup'
-    ? 'أنشئ اسم المستخدم والرقم السري للمكتب لأول مرة.'
-    : `أدخل بيانات دخول ${activeOfficeName}.`;
-  document.getElementById('office-submit').textContent = officePinMode === 'setup' ? 'حفظ بيانات المكتب' : 'دخول المكتب';
-  document.getElementById('office-error').classList.add('hidden');
-  document.getElementById('auth-gate').classList.add('hidden');
-  document.getElementById('office-gate').classList.remove('hidden');
-}
-
-async function submitOfficeLogin(event) {
-  event.preventDefault();
-  const errorElement = document.getElementById('office-error');
-  errorElement.classList.add('hidden');
-  const username = document.getElementById('office-username').value.trim();
-  const pin = document.getElementById('office-pin').value;
-  if (!/^\d{6}$/.test(pin)) return showAuthError(errorElement, 'الرقم السري يجب أن يتكون من 6 أرقام.');
-  if (officePinMode === 'setup') {
-    if (pin !== document.getElementById('office-pin-confirm').value) return showAuthError(errorElement, 'تأكيد الرقم السري غير مطابق.');
-    const { error } = await supabaseClient.rpc('set_my_office_login', { p_username: username, p_pin: pin });
-    if (error) return showAuthError(errorElement, `تعذر حفظ بيانات المكتب: ${error.message}`);
-  }
-  const { data: valid, error } = await supabaseClient.rpc('verify_my_office_login', { p_username: username, p_pin: pin });
-  if (error || !valid) return showAuthError(errorElement, error?.message || 'اسم حساب المكتب أو الرقم السري غير صحيح.');
-  document.getElementById('office-submit').disabled = true;
-  document.getElementById('office-gate').classList.add('hidden');
+function initializeDocumentOffice() {
   try {
-    await loadOfficeDocumentData();
+    const saved = JSON.parse(localStorage.getItem(LOCAL_DOCUMENTS_KEY) || '[]');
+    documents = Array.isArray(saved) ? saved : [];
   } catch (error) {
-    document.getElementById('office-gate').classList.remove('hidden');
-    document.getElementById('office-submit').disabled = false;
-    return showAuthError(errorElement, error.message || 'تعذر تحميل بيانات المكتب.');
+    console.warn('تعذر قراءة المستندات المحفوظة:', error);
+    documents = [];
   }
-  document.getElementById('office-submit').disabled = false;
+  if (!documents.length) documents = structuredClone(defaultDocuments);
+  persistDocuments();
+  document.getElementById('active-office-name').textContent = 'الحفظ على هذا الجهاز';
   document.getElementById('app-topbar').classList.remove('hidden');
   document.getElementById('document-app').classList.remove('hidden');
   renderAllViews();
-  if (documents.length) openDocInEditor(documents[0].id);
-  else createNewDocument();
-}
-
-async function loadOfficeDocumentData() {
-  const { data: rows, error } = await supabaseClient.from(SHARED_DOCUMENTS_TABLE)
-    .select('id, client_id, title, category, storage_path, created_at, updated_at')
-    .eq('office_id', activeOfficeId).order('updated_at', { ascending: false });
-  if (error) throw new Error(`تعذر تحميل مستندات المكتب: ${error.message}`);
-  documents = [];
-  for (const row of rows || []) {
-    const { data: file, error: fileError } = await supabaseClient.storage.from(SHARED_DOCUMENTS_BUCKET).download(row.storage_path);
-    if (fileError) {
-      console.warn(`تعذر تنزيل ${row.title}:`, fileError.message);
-      continue;
-    }
-    try {
-      const payload = JSON.parse(await file.text());
-      if (payload.format !== 'maktep' || !Array.isArray(payload.pages)) continue;
-      documents.push({ id: row.id, title: normalizeMaktepTitle(row.title), date: payload.date || String(row.updated_at).slice(0, 10), clientId: row.client_id, category: row.category, storagePath: row.storage_path, pages: payload.pages });
-    } catch (parseError) {
-      console.warn(`ملف maktep غير صالح ${row.title}:`, parseError);
-    }
-  }
-  const { data: clients, error: clientsError } = await supabaseClient.from('clients')
-    .select('id, name').eq('office_id', activeOfficeId).order('name');
-  if (clientsError) throw new Error(`تعذر تحميل قائمة الموكلين: ${clientsError.message}`);
-  renderOfficeClientChoices(clients || []);
-}
-
-function renderOfficeClientChoices(clients) {
-  const select = document.getElementById('activeDocClient');
-  select.innerHTML = '<option value="">بدون موكل</option>' + clients.map(client => `<option value="${client.id}">${client.name}</option>`).join('');
-}
-
-function assignCurrentDocumentClient(clientId) {
-  const doc = documents.find(item => item.id === currentDocId);
-  if (!doc) return;
-  doc.clientId = clientId || null;
-  persistDocuments();
-}
-
-async function saveDocumentToOfficeCloud(id) {
-  const doc = documents.find(item => item.id === id);
-  if (!doc || !activeOfficeId) return;
-  try {
-    doc.title = normalizeMaktepTitle(document.getElementById('activeDocTitle').value || doc.title);
-    doc.pages = Array.from(document.querySelectorAll('#pagesStack .page-content')).map(page => page.innerHTML);
-    doc.date = new Date().toISOString().slice(0, 10);
-    const storagePath = `${activeOfficeId}/${doc.id}/${doc.id}.maktep`;
-    const body = new Blob([JSON.stringify({ format: 'maktep', version: 1, title: doc.title, date: doc.date, clientId: doc.clientId || null, pages: doc.pages })], { type: 'application/vnd.maktep+json' });
-    const { error: uploadError } = await supabaseClient.storage.from(SHARED_DOCUMENTS_BUCKET)
-      .upload(storagePath, body, { upsert: true, contentType: 'application/vnd.maktep+json' });
-    if (uploadError) throw uploadError;
-    const { error: rowError } = await supabaseClient.from(SHARED_DOCUMENTS_TABLE).upsert({
-      id: doc.id,
-      office_id: activeOfficeId,
-      client_id: doc.clientId || null,
-      title: doc.title,
-      category: doc.category || 'مستند محرر',
-      storage_path: storagePath,
-      updated_by: activeOfficeUserId
-    }, { onConflict: 'id' });
-    if (rowError) throw rowError;
-    doc.storagePath = storagePath;
-    const badge = document.getElementById('saveStatusBadge');
-    if (badge) badge.querySelector('span').textContent = 'تمت المزامنة مع المكتب';
-    renderAllViews();
-  } catch (error) {
-    console.error('تعذر حفظ ملف maktep في المكتب:', error);
-    const badge = document.getElementById('saveStatusBadge');
-    if (badge) badge.querySelector('span').textContent = 'تعذر الحفظ السحابي';
-    showToast(`تعذر الحفظ: ${error.message || error}`);
-  }
-}
-
-async function signOutDocumentOffice() {
-  clearTimeout(cloudSaveTimer);
-  if (activeOfficeId && currentDocId) await saveDocumentToOfficeCloud(currentDocId);
-  if (supabaseClient) await supabaseClient.auth.signOut();
-  activeOfficeId = null;
-  activeOfficeUserId = null;
-  documents = [];
-  currentDocId = null;
-  document.getElementById('document-app').classList.add('hidden');
-  document.getElementById('app-topbar').classList.add('hidden');
-  document.getElementById('office-gate').classList.add('hidden');
-  document.getElementById('auth-gate').classList.remove('hidden');
-  document.getElementById('auth-form').reset();
-  document.getElementById('office-form').reset();
+  openDocInEditor(documents[0].id);
 }

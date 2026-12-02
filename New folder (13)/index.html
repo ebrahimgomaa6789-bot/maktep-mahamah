@@ -12,31 +12,6 @@
 </head>
 <body>
 
-  <section id="auth-gate" class="auth-gate">
-    <form id="auth-form" class="auth-card">
-      <div class="auth-icon">⚖️</div>
-      <h1>دخول حساب المكتب</h1>
-      <p>سجّل بحساب Supabase المرتبط بمكتبك النشط.</p>
-      <label>البريد الإلكتروني<input id="auth-email" type="email" autocomplete="username" required></label>
-      <label>كلمة مرور الحساب<input id="auth-password" type="password" autocomplete="current-password" required></label>
-      <p id="auth-error" class="auth-message hidden" role="alert"></p>
-      <button id="auth-submit" class="btn btn-gold" type="submit">متابعة</button>
-    </form>
-  </section>
-  <section id="office-gate" class="auth-gate hidden">
-    <form id="office-form" class="auth-card">
-      <div class="auth-icon">🔐</div>
-      <h1>دخول المكتب النشط</h1>
-      <p id="office-gate-description">أدخل اسم المستخدم والرقم السري الخاصين بالمكتب.</p>
-      <label>حساب المكتب<input id="office-username" autocomplete="username" required></label>
-      <label>الرقم السري<input id="office-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
-      <label id="office-pin-confirm-label" class="hidden">تأكيد الرقم السري<input id="office-pin-confirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
-      <p id="office-error" class="auth-message hidden" role="alert"></p>
-      <button id="office-submit" class="btn btn-gold" type="submit">دخول المكتب</button>
-      <button id="office-back" class="btn btn-outline" type="button">رجوع</button>
-    </form>
-  </section>
-
   <!-- الشريط العلوي وشريط الوصول السريع -->
   <header id="app-topbar" class="topbar hidden">
     <div class="topbar-right">
@@ -72,7 +47,7 @@
         <i class="fa-solid fa-moon" id="themeIcon"></i>
       </button>
 
-      <div class="user-profile"><span id="active-office-name">المكتب النشط</span><button class="btn btn-sm btn-outline" onclick="signOutDocumentOffice()">خروج</button></div>
+      <div class="user-profile"><span id="active-office-name">الحفظ على هذا الجهاز</span></div>
     </div>
   </header>
 
@@ -461,7 +436,6 @@
 
   <div id="toastNotification" class="toast">تم تنفيذ العملية بنجاح</div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="script.js"></script>
 </body>
 </html>
